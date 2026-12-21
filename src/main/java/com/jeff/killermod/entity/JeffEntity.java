@@ -7,13 +7,16 @@ import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.*;
-import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -29,7 +32,7 @@ import net.minecraft.world.phys.Vec3;
 import java.util.EnumSet;
 import java.util.List;
 
-public class JeffEntity extends Monster {
+public class JeffEntity extends PathfinderMob {
     private static final EntityDataAccessor<Float> AGITATION = SynchedEntityData.defineId(JeffEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Boolean> ATTACK_MODE = SynchedEntityData.defineId(JeffEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> BED_APPARITION = SynchedEntityData.defineId(JeffEntity.class, EntityDataSerializers.BOOLEAN);
@@ -41,16 +44,16 @@ public class JeffEntity extends Monster {
     private int whisperCooldown = 0;
     private int bedTimer = 0;
 
-    public JeffEntity(EntityType<? extends Monster> type, Level level) {
+    public JeffEntity(EntityType<? extends PathfinderMob> type, Level level) {
         super(type, level);
         this.setPersistenceRequired();
     }
 
     public static AttributeSupplier.Builder createAttributes() {
-        return Monster.createMonsterAttributes()
-                .add(Attributes.MAX_HEALTH, 80.0D)
+        return PathfinderMob.createMobAttributes()
+                .add(Attributes.MAX_HEALTH, 1000.0D)
                 .add(Attributes.MOVEMENT_SPEED, 0.34D)
-                .add(Attributes.ATTACK_DAMAGE, 14.0D) // Убивает игрока без сильной брони за 1-2 удара
+                .add(Attributes.ATTACK_DAMAGE, 14.0D)
                 .add(Attributes.FOLLOW_RANGE, 64.0D);
     }
 
@@ -90,7 +93,7 @@ public class JeffEntity extends Monster {
     public void setBedApparition(boolean isBed) {
         this.entityData.set(BED_APPARITION, isBed);
         if (isBed) {
-            this.bedTimer = 80; // Стоит над кроватью до пробуждения или 4 секунды
+            this.bedTimer = 80;
             this.setNoAi(true);
         }
     }
@@ -101,6 +104,21 @@ public class JeffEntity extends Monster {
         this.goalSelector.addGoal(1, new MeleeAttackGoal(this, 1.25D, true));
         this.goalSelector.addGoal(2, new JeffPsychologicalGoal(this));
         this.goalSelector.addGoal(3, new LookAtPlayerGoal(this, Player.class, 40.0F));
+        this.targetSelector.addGoal(1, new HurtByTargetGoal(this));
+    }
+
+    // Бесконечное здоровье + мгновенная ответка обидчику (кроме /kill)
+    @Override
+    public boolean hurt(DamageSource source, float amount) {
+        if (source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
+            return super.hurt(source, amount);
+        }
+        if (source.getEntity() instanceof LivingEntity attacker && attacker.isAlive()) {
+            this.setTarget(attacker);
+            this.setAttackingMode(true);
+        }
+        this.setHealth(this.getMaxHealth());
+        return false;
     }
 
     @Override
@@ -108,7 +126,8 @@ public class JeffEntity extends Monster {
         super.tick();
         if (this.level().isClientSide) return;
 
-        // Логика исчезновения при появлении над кроватью
+        this.setHealth(this.getMaxHealth());
+
         if (this.entityData.get(BED_APPARITION)) {
             bedTimer--;
             Player nearest = this.level().getNearestPlayer(this, 10.0D);
@@ -119,7 +138,6 @@ public class JeffEntity extends Monster {
             return;
         }
 
-        // Подсчет дней без убийства и нарастание тряски
         long currentDay = this.level().getDayTime() / 24000L;
         if (lastCheckedDay == -1) {
             lastCheckedDay = currentDay;
@@ -128,7 +146,6 @@ public class JeffEntity extends Monster {
             daysWithoutKill++;
             setAgitationLevel(daysWithoutKill * 0.85F);
             if (daysWithoutKill >= 5) {
-                // Окончательный срыв!
                 setAttackingMode(true);
             }
         }
@@ -137,11 +154,9 @@ public class JeffEntity extends Monster {
         if (knockCooldown > 0) knockCooldown--;
         if (whisperCooldown > 0) whisperCooldown--;
 
-        // Управление мечом в руке
         LivingEntity target = this.getTarget();
         if (target != null && target.isAlive()) {
             setAttackingMode(true);
-            // Если в режиме срыва (тряска >= 4.0) — ломает двери и окна на пути
             if (getAgitationLevel() >= 3.5F && this.horizontalCollision) {
                 breakObstaclesAround();
             }
@@ -169,17 +184,15 @@ public class JeffEntity extends Monster {
     @Override
     public boolean killedEntity(net.minecraft.server.level.ServerLevel level, LivingEntity victim) {
         if (victim instanceof Player) {
-            // Убил игрока — успокаивается и сбрасывает тряску
             this.daysWithoutKill = 0;
             this.setAgitationLevel(0.0F);
             this.setAttackingMode(false);
             this.setTarget(null);
         } else if (victim instanceof Villager) {
-            this.villagerKillCooldown = 240; // Пауза 12 секунд перед следующим жителем, чтобы пугать игрока
+            this.villagerKillCooldown = 240;
             this.setTarget(null);
             this.setAttackingMode(false);
         } else {
-            // Защитил игрока от моба — снова возвращается к наблюдению
             this.setTarget(null);
             this.setAttackingMode(false);
         }
@@ -222,7 +235,6 @@ public class JeffEntity extends Monster {
 
             jeff.getLookControl().setLookAt(player, 30.0F, 30.0F);
 
-            // 1. Если игрок в деревне — поочередно убиваем жителей, чтобы нагнать ужас
             if (jeff.villagerKillCooldown <= 0) {
                 List<Villager> villagers = jeff.level().getEntitiesOfClass(Villager.class, player.getBoundingBox().inflate(24.0D));
                 if (!villagers.isEmpty()) {
@@ -231,7 +243,6 @@ public class JeffEntity extends Monster {
                 }
             }
 
-            // 2. Если наступил финальный срыв — бежим убивать игрока и ломать дом
             if (jeff.daysWithoutKill >= 5 || jeff.getAgitationLevel() >= 4.0F) {
                 jeff.setTarget(player);
                 return;
@@ -240,7 +251,6 @@ public class JeffEntity extends Monster {
             boolean playerInside = !jeff.level().canSeeSky(player.blockPosition());
             double dist = jeff.distanceTo(player);
 
-            // 3. Игрок спрятался в доме — кошмарим стуками в дверь, шепотом и глядим в окна
             if (playerInside) {
                 if (dist > 4.0D) {
                     jeff.getNavigation().moveTo(player, 0.9D);
@@ -258,14 +268,12 @@ public class JeffEntity extends Monster {
                     jeff.whisperCooldown = 140 + jeff.random.nextInt(120);
                 }
             } else {
-                // 4. Игрок гуляет на улице — тихо идем следом на дистанции ~16 блоков
                 if (dist > 17.0D) {
                     jeff.getNavigation().moveTo(player, 0.95D);
                 } else if (dist < 12.0D) {
                     jeff.getNavigation().stop();
                 }
 
-                // Если игрок заметил Джеффа (смотрит в его сторону) и начал убегать (спринт) -> нападение!
                 if (isPlayerLookingAtJeff(player) && player.isSprinting() && dist < 28.0D) {
                     jeff.level().playSound(null, jeff.blockPosition(), SoundEvents.WITHER_SPAWN, SoundSource.HOSTILE, 0.6F, 1.6F);
                     jeff.setTarget(player);
