@@ -6,7 +6,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
 import net.minecraftforge.event.TickEvent;
@@ -20,14 +19,13 @@ import java.util.List;
 @Mod.EventBusSubscriber(modid = JeffKillerMod.MODID)
 public class JeffWorldEvents {
 
-    // 1. Появление со 2-й ночи (dayTime >= 24000)
     @SubscribeEvent
     public static void onWorldTick(TickEvent.LevelTickEvent event) {
         if (event.phase != TickEvent.Phase.END || !(event.level instanceof ServerLevel level)) return;
-        if (level.getGameTime() % 400 != 0) return; // Проверка каждые 20 секунд
+        if (level.getGameTime() % 400 != 0) return;
 
         long dayTime = level.getDayTime();
-        if (dayTime < 24000L) return; // В 1-й день и 1-ю ночь не появляется
+        if (dayTime < 24000L) return;
 
         boolean isNight = (dayTime % 24000L) >= 13000L;
         if (!isNight) return;
@@ -49,12 +47,10 @@ public class JeffWorldEvents {
         }
     }
 
-    // 2. Защита игрока от монстров, чтобы можно было еще "поиграть"
     @SubscribeEvent
     public static void onPlayerHurt(LivingHurtEvent event) {
         if (!(event.getEntity() instanceof Player player)) return;
         if (!(event.getSource().getEntity() instanceof Monster attacker)) return;
-        if (attacker instanceof JeffEntity) return;
 
         List<JeffEntity> jeffs = player.level().getEntitiesOfClass(JeffEntity.class, player.getBoundingBox().inflate(35.0D));
         for (JeffEntity jeff : jeffs) {
@@ -62,7 +58,6 @@ public class JeffWorldEvents {
         }
     }
 
-    // 3. Появление над кроватью, когда игрок ложится спать
     @SubscribeEvent
     public static void onPlayerSleep(PlayerSleepInBedEvent event) {
         Player player = event.getEntity();
