@@ -25,8 +25,12 @@ jobs:
           gradle-version: '8.1.1'
       - name: Build Mod
         run: gradle build
+      - name: Pack Texture Directly Into JAR
+        run: |
+          cd src/main/resources
+          jar uf ../../../build/libs/jeffkillermod-1.0.0.jar assets/jeffkillermod/textures/entity/jeff.png
       - name: Upload Mod JAR
         uses: actions/upload-artifact@v4
         with:
           name: jeff-killer-mod
-          path: build/libs/*.jar
+          path: build/libs/jeffkillermod-1.0.0.jar
