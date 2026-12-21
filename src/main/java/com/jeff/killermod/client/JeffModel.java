@@ -37,7 +37,7 @@ public class JeffModel<T extends JeffEntity> extends EntityModel<T> {
 
         PartDefinition body = partdefinition.addOrReplaceChild("body", CubeListBuilder.create()
                 .texOffs(0, 16).addBox(-4.0F, -15.0F, -1.0F, 8.0F, 13.0F, 4.0F, new CubeDeformation(0.0F)),
-                PartPose.offset(0.0F, 12.0F, 0.0F));
+                PartPose.offsetAndRotation(0.0F, 12.0F, 0.0F, 0.0F, (float) Math.PI, 0.0F));
 
         body.addOrReplaceChild("head", CubeListBuilder.create()
                 .texOffs(0, 0).addBox(-4.0F, -8.0F, -3.0F, 8.0F, 8.0F, 8.0F, new CubeDeformation(0.0F)),
@@ -64,15 +64,14 @@ public class JeffModel<T extends JeffEntity> extends EntityModel<T> {
 
     @Override
     public void setupAnim(T entity, float limbSwing, float limbSwingAmount, float ageInTicks, float netHeadYaw, float headPitch) {
-        this.head.yRot = netHeadYaw * ((float) Math.PI / 180F);
-        this.head.xRot = headPitch * ((float) Math.PI / 180F);
+        this.head.yRot = -netHeadYaw * ((float) Math.PI / 180F);
+        this.head.xRot = -headPitch * ((float) Math.PI / 180F);
 
         this.right_leg.xRot = Mth.cos(limbSwing * 0.6662F) * 1.4F * limbSwingAmount;
         this.left_leg.xRot = Mth.cos(limbSwing * 0.6662F + (float) Math.PI) * 1.4F * limbSwingAmount;
         this.right_arm.xRot = Mth.cos(limbSwing * 0.6662F + (float) Math.PI) * 1.4F * limbSwingAmount;
         this.left_arm.xRot = Mth.cos(limbSwing * 0.6662F) * 1.4F * limbSwingAmount;
 
-        // Анимация нарастающей тряски (зависит от дней без убийства)
         float shake = entity.getAgitationLevel() * 0.04F;
         if (shake > 0.0F) {
             this.head.zRot = Mth.sin(ageInTicks * 2.5F) * shake;
@@ -83,9 +82,8 @@ public class JeffModel<T extends JeffEntity> extends EntityModel<T> {
             this.body.zRot = 0.0F;
         }
 
-        // Поднимает руку, если в ней железный меч при атаке
         if (entity.isAttackingMode()) {
-            this.right_arm.xRot = -1.6F + Mth.sin(ageInTicks * 0.5F) * 0.1F;
+            this.right_arm.xRot = 1.6F + Mth.sin(ageInTicks * 0.5F) * 0.1F;
         }
     }
 
