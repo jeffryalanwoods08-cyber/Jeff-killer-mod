@@ -2,22 +2,98 @@ package com.jeff.killermod.events;
 
 import com.jeff.killermod.JeffKillerMod;
 import com.jeff.killermod.entity.JeffEntity;
+import net.minecraft.ChatFormatting;
+import net.minecraft.advancements.Advancement;
+import net.minecraft.advancements.AdvancementProgress;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
+import net.minecraftforge.event.ServerChatEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
 import net.minecraftforge.event.entity.player.PlayerSleepInBedEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
+import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Set;
 
 @Mod.EventBusSubscriber(modid = JeffKillerMod.MODID)
 public class JeffWorldEvents {
+
+    private static final Set<BlockPos> HIDDEN_TRAPS = new HashSet<>();
+
+    public static void addTrap(BlockPos pos) {
+        if (HIDDEN_TRAPS.size() > 30) {
+            HIDDEN_TRAPS.clear();
+        }
+        HIDDEN_TRAPS.add(pos.immutable());
+    }
+
+    // Реакция на сообщения игрока в чате
+    @SubscribeEvent
+    public static void onPlayerChat(ServerChatEvent event) {
+        ServerPlayer player = event.getPlayer();
+        String message = event.getRawText();
+        List<JeffEntity> jeffs = player.level().getEntitiesOfClass(JeffEntity.class, player.getBoundingBox().inflate(65.0D));
+        for (JeffEntity jeff : jeffs) {
+            jeff.onPlayerChat(player, message);
+            break;
+        }
+    }
+
+    // Проверка капканов у порога + выдача секретной ачивки при встрече
+    @SubscribeEvent
+    public static void onPlayerTick(TickEvent.PlayerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END || !(event.player instanceof ServerPlayer player)) return;
+        if (player.isCreative() || player.isSpectator()) return;
+
+        // Срабатывание невидимого капкана
+        if (!HIDDEN_TRAPS.isEmpty()) {
+            BlockPos pPos = player.blockPosition();
+            Iterator<BlockPos> it = HIDDEN_TRAPS.iterator();
+            while (it.hasNext()) {
+                BlockPos trap = it.next();
+                if (trap.distSqr(pPos) <= 2.2D) {
+                    it.remove();
+                    player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 80, 4));
+                    player.level().playSound(null, pPos, SoundEvents.ANVIL_LAND, SoundSource.HOSTILE, 0.8F, 1.5F);
+                    player.displayClientMessage(Component.literal("Попался в капкан! Куда так спешишь?").withStyle(ChatFormatting.DARK_RED, ChatFormatting.BOLD), true);
+                    break;
+                }
+            }
+        }
+
+        // Выдача секретного достижения при первой встрече с Джеффом
+        if (player.tickCount % 40 == 0) {
+            List<JeffEntity> jeffs = player.level().getEntitiesOfClass(JeffEntity.class, player.getBoundingBox().inflate(25.0D));
+            if (!jeffs.isEmpty()) {
+                grantMeetAdvancement(player);
+            }
+        }
+    }
+
+    private static void grantMeetAdvancement(ServerPlayer player) {
+        Advancement adv = player.server.getAdvancements().getAdvancement(new ResourceLocation(JeffKillerMod.MODID, "meet_jeff"));
+        if (adv != null) {
+            AdvancementProgress progress = player.getAdvancements().getOrStartProgress(adv);
+            if (!progress.isDone()) {
+                for (String criterion : progress.getRemainingCriteria()) {
+                    player.getAdvancements().award(adv, criterion);
+                }
+            }
+        }
+    }
 
     @SubscribeEvent
     public static void onWorldTick(TickEvent.LevelTickEvent event) {
