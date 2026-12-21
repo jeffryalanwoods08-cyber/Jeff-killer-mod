@@ -1,6 +1,7 @@
 package com.jeff.killermod.entity;
 
 import com.jeff.killermod.JeffKillerMod;
+import com.jeff.killermod.events.JeffWorldEvents;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
@@ -36,6 +37,9 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.*;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.SignBlockEntity;
+import net.minecraft.world.level.block.entity.SignText;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
@@ -73,8 +77,13 @@ public class JeffEntity extends PathfinderMob {
     private int lightExtinguishCooldown = 0;
     private int noteCooldown = 0;
     private int mirageSpawnCooldown = 0;
+    private int trapCooldown = 0;
+    private int signCooldown = 0;
     private int bedTimer = 0;
     private int mirageTimer = 0;
+
+    private String pendingChatReply = null;
+    private int chatReplyTimer = 0;
 
     public JeffEntity(EntityType<? extends PathfinderMob> type, Level level) {
         super(type, level);
@@ -134,12 +143,42 @@ public class JeffEntity extends PathfinderMob {
     public void setMirage(boolean isMirage) {
         this.entityData.set(MIRAGE, isMirage);
         if (isMirage) {
-            this.mirageTimer = 140; // Двойник живет 7 секунд
+            this.mirageTimer = 140;
         }
     }
 
     public boolean isMirage() {
         return this.entityData.get(MIRAGE);
+    }
+
+    // Реакция Джеффа на сообщения игрока в чате
+    public void onPlayerChat(Player player, String rawMessage) {
+        if (this.isMirage() || this.entityData.get(BED_APPARITION)) return;
+        String msg = rawMessage.toLowerCase();
+
+        if (msg.contains("привет") || msg.contains("ку") || msg.contains("здаров") || msg.contains("hello") || msg.contains("hi")) {
+            this.pendingChatReply = "Не думал, что моя игрушка заговорит первой...";
+        } else if (msg.contains("уходи") || msg.contains("отстань") || msg.contains("трус") || msg.contains("пошел") || msg.contains("дурак")) {
+            this.pendingChatReply = "Ты не решаешь, когда игра закончится.";
+            this.setAgitationLevel(this.getAgitationLevel() + 0.75F);
+            this.knockCooldown = 5;
+        } else if (msg.contains("поиграем") || msg.contains("играть") || msg.contains("выйди") || msg.contains("иди сюда")) {
+            this.pendingChatReply = "Я уже у твоей двери. Выходи...";
+            this.getNavigation().moveTo(player, 1.15D);
+        } else if (msg.contains("ты где") || msg.contains("где ты")) {
+            this.pendingChatReply = "Обернись. Или посмотри в окно.";
+        } else if (msg.contains("спать") || msg.contains("ночи")) {
+            this.pendingChatReply = "Go to sleep...";
+        } else {
+            String[] generic = {
+                    "Твой голос звучит так испуганно...",
+                    "Продолжай говорить. Мне нравится слушать.",
+                    "Скоро тебе будет не до разговоров.",
+                    "Улыбнись, как я."
+            };
+            this.pendingChatReply = generic[this.random.nextInt(generic.length)];
+        }
+        this.chatReplyTimer = 30; // Отвечает через 1.5 секунды для реализма
     }
 
     @Override
@@ -156,7 +195,6 @@ public class JeffEntity extends PathfinderMob {
         if (source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
             return super.hurt(source, amount);
         }
-        // Если это двойник-мираж — исчезает в дыму от любого удара
         if (this.isMirage()) {
             vanishMirage();
             return false;
@@ -184,7 +222,21 @@ public class JeffEntity extends PathfinderMob {
 
         this.setHealth(this.getMaxHealth());
 
-        // Поведение фальшивого двойника-миража
+        // Отправка ответа в чат с задержкой
+        if (this.pendingChatReply != null) {
+            this.chatReplyTimer--;
+            if (this.chatReplyTimer <= 0) {
+                Player nearest = this.level().getNearestPlayer(this, 65.0D);
+                if (nearest != null) {
+                    Component chatLine = Component.literal("<Jeff> ").withStyle(ChatFormatting.DARK_RED, ChatFormatting.BOLD)
+                            .append(Component.literal(this.pendingChatReply).withStyle(ChatFormatting.RED, ChatFormatting.ITALIC));
+                    nearest.sendSystemMessage(chatLine);
+                    this.level().playSound(null, nearest.blockPosition(), SoundEvents.AMBIENT_CAVE.value(), SoundSource.HOSTILE, 0.7F, 0.8F);
+                }
+                this.pendingChatReply = null;
+            }
+        }
+
         if (this.isMirage()) {
             mirageTimer--;
             Player nearest = this.level().getNearestPlayer(this, 25.0D);
@@ -199,7 +251,6 @@ public class JeffEntity extends PathfinderMob {
             return;
         }
 
-        // Поведение скримера над кроватью
         if (this.entityData.get(BED_APPARITION)) {
             bedTimer--;
             Player nearest = this.level().getNearestPlayer(this, 10.0D);
@@ -213,7 +264,6 @@ public class JeffEntity extends PathfinderMob {
             return;
         }
 
-        // Подсчет дней без убийства и рост тряски
         long currentDay = this.level().getDayTime() / 24000L;
         if (lastCheckedDay == -1) {
             lastCheckedDay = currentDay;
@@ -232,11 +282,17 @@ public class JeffEntity extends PathfinderMob {
         if (lightExtinguishCooldown > 0) lightExtinguishCooldown--;
         if (noteCooldown > 0) noteCooldown--;
         if (mirageSpawnCooldown > 0) mirageSpawnCooldown--;
+        if (trapCooldown > 0) trapCooldown--;
+        if (signCooldown > 0) signCooldown--;
 
-        // 1. Гашение факелов и фонарей вокруг Джеффа
         if (lightExtinguishCooldown <= 0) {
             extinguishNearbyLights();
             lightExtinguishCooldown = 45;
+        }
+
+        if (signCooldown <= 0) {
+            corruptNearbySigns();
+            signCooldown = 160;
         }
 
         LivingEntity target = this.getTarget();
@@ -261,7 +317,34 @@ public class JeffEntity extends PathfinderMob {
                     if (block instanceof TorchBlock || block instanceof LanternBlock || block instanceof CandleBlock) {
                         this.level().destroyBlock(check, true);
                         this.level().playSound(null, check, SoundEvents.FIRE_EXTINGUISH, SoundSource.HOSTILE, 0.6F, 0.8F);
-                        return; // Гасит по одному источнику света за раз для нагнетания жути
+                        return;
+                    }
+                }
+            }
+        }
+    }
+
+    // Подмена надписей на табличках рядом с домом игрока
+    private void corruptNearbySigns() {
+        BlockPos pos = this.blockPosition();
+        for (int dx = -7; dx <= 7; dx++) {
+            for (int dy = -2; dy <= 3; dy++) {
+                for (int dz = -7; dz <= 7; dz++) {
+                    BlockPos check = pos.offset(dx, dy, dz);
+                    BlockEntity be = this.level().getBlockEntity(check);
+                    if (be instanceof SignBlockEntity sign) {
+                        SignText current = sign.getFrontText();
+                        if (!current.getMessage(0, false).getString().equals("GO TO SLEEP")) {
+                            SignText creepy = new SignText()
+                                    .setMessage(0, Component.literal("GO TO SLEEP").withStyle(ChatFormatting.DARK_RED))
+                                    .setMessage(1, Component.literal("Я вижу тебя"))
+                                    .setMessage(2, Component.literal("Дверь не спасет"))
+                                    .setMessage(3, Component.literal("- Jeff"));
+                            sign.setText(creepy, true);
+                            sign.setChanged();
+                            this.level().sendBlockUpdated(check, this.level().getBlockState(check), this.level().getBlockState(check), 3);
+                            return;
+                        }
                     }
                 }
             }
@@ -375,80 +458,10 @@ public class JeffEntity extends PathfinderMob {
 
             jeff.getLookControl().setLookAt(player, 30.0F, 30.0F);
 
-            // 3. Спавн двойников-миражей, когда тряска растет
             if (jeff.getAgitationLevel() >= 1.5F && jeff.mirageSpawnCooldown <= 0) {
                 jeff.spawnMirageNear(player);
                 jeff.mirageSpawnCooldown = 360 + jeff.random.nextInt(240);
             }
 
-            // Охота на жителей в деревне
             if (jeff.villagerKillCooldown <= 0) {
-                List<Villager> villagers = jeff.level().getEntitiesOfClass(Villager.class, player.getBoundingBox().inflate(24.0D));
-                if (!villagers.isEmpty()) {
-                    player.displayClientMessage(Component.literal("Кто-то из жителей слишком громко дышит...").withStyle(ChatFormatting.RED), true);
-                    jeff.setTarget(villagers.get(0));
-                    return;
-                }
-            }
-
-            // Финальный срыв с эффектом тьмы и выбиванием дверей
-            if (jeff.daysWithoutKill >= 5 || jeff.getAgitationLevel() >= 4.0F) {
-                player.addEffect(new MobEffectInstance(MobEffects.DARKNESS, 80, 0, false, false));
-                player.displayClientMessage(Component.literal("ХВАТИТ ПРЯТАТЬСЯ! ПОРА СПАТЬ!").withStyle(ChatFormatting.DARK_RED, ChatFormatting.BOLD), true);
-                jeff.setTarget(player);
-                return;
-            }
-
-            boolean playerInside = !jeff.level().canSeeSky(player.blockPosition());
-            double dist = jeff.distanceTo(player);
-
-            if (playerInside) {
-                if (dist > 4.0D) {
-                    jeff.getNavigation().moveTo(player, 0.9D);
-                } else {
-                    jeff.getNavigation().stop();
-                }
-
-                if (jeff.knockCooldown <= 0 && dist <= 12.0D) {
-                    jeff.level().playSound(null, jeff.blockPosition(), SoundEvents.ZOMBIE_ATTACK_WOODEN_DOOR, SoundSource.HOSTILE, 1.0F, 0.85F);
-                    jeff.knockCooldown = 70 + jeff.random.nextInt(80);
-                }
-
-                // 2. Фразы Джеффа над хотбаром + шепот
-                if (jeff.whisperCooldown <= 0 && dist <= 16.0D) {
-                    String phrase = HOUSE_WHISPERS[jeff.random.nextInt(HOUSE_WHISPERS.length)];
-                    player.displayClientMessage(Component.literal(phrase).withStyle(ChatFormatting.RED, ChatFormatting.ITALIC), true);
-                    jeff.level().playSound(null, player.blockPosition(), SoundEvents.AMBIENT_CAVE.value(), SoundSource.HOSTILE, 0.9F, 0.6F);
-                    jeff.whisperCooldown = 140 + jeff.random.nextInt(120);
-                }
-
-                // 4. Записка с угрозами у порога дома
-                if (jeff.noteCooldown <= 0 && dist <= 8.0D) {
-                    jeff.dropThreatNoteNear(player);
-                    jeff.noteCooldown = 2400; // Раз в 2 минуты у дома
-                }
-            } else {
-                if (dist > 17.0D) {
-                    jeff.getNavigation().moveTo(player, 0.95D);
-                } else if (dist < 12.0D) {
-                    jeff.getNavigation().stop();
-                }
-
-                // 5. Эффект тьмы + фраза над хотбаром при побеге от Джеффа
-                if (isPlayerLookingAtJeff(player) && player.isSprinting() && dist < 28.0D) {
-                    String chaseMsg = CHASE_WHISPERS[jeff.random.nextInt(CHASE_WHISPERS.length)];
-                    player.displayClientMessage(Component.literal(chaseMsg).withStyle(ChatFormatting.DARK_RED, ChatFormatting.BOLD), true);
-                    player.addEffect(new MobEffectInstance(MobEffects.DARKNESS, 70, 0, false, false));
-                    jeff.level().playSound(null, jeff.blockPosition(), SoundEvents.WITHER_SPAWN, SoundSource.HOSTILE, 0.6F, 1.6F);
-                    jeff.setTarget(player);
-                }
-            }
-        }
-
-        private boolean isPlayerLookingAtJeff(Player player) {
-            Vec3 viewVec = player.getViewVector(1.0F).normalize();
-            Vec3 toJeff = new Vec3(jeff.getX() - player.getX(), jeff.getEyeY() - player.getEyeY(), jeff.getZ() - player.getZ()).normalize();
-            return viewVec.dot(toJeff) > 0.82D;
-        }
-    }
-}
+                List<Villager> villagers = jeff.level(
