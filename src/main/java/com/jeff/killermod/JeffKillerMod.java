@@ -24,7 +24,7 @@ public class JeffKillerMod {
     public static final DeferredRegister<Item> ITEMS = DeferredRegister.create(ForgeRegistries.ITEMS, MODID);
 
     public static final RegistryObject<EntityType<JeffEntity>> JEFF = ENTITIES.register("jeff",
-            () -> EntityType.Builder.of(JeffEntity::new, MobCategory.MONSTER)
+            () -> EntityType.Builder.of(JeffEntity::new, MobCategory.AMBIENT)
                     .sized(0.6F, 1.95F)
                     .build("jeff"));
 
