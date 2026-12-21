@@ -1,0 +1,22 @@
+{
+  "display": {
+    "icon": {
+      "item": "minecraft:iron_sword"
+    },
+    "title": {
+      "text": "Не ложись спать..."
+    },
+    "description": {
+      "text": "Вы встретили Джеффа Убийцу в темноте"
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": true
+  },
+  "criteria": {
+    "met_jeff": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}
