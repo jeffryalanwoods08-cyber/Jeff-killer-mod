@@ -9,6 +9,7 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.MobRenderer;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
@@ -18,7 +19,7 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
 public class JeffRenderer extends MobRenderer<JeffEntity, JeffModel<JeffEntity>> {
-    private static final ResourceLocation TEXTURE = new ResourceLocation(JeffKillerMod.MODID, "textures/entity/jeff.png");
+    private static final ResourceLocation TEXTURE = new ResourceLocation("jeffkillermod", "textures/entity/jeff.png");
 
     public JeffRenderer(EntityRendererProvider.Context context) {
         super(context, new JeffModel<>(context.bakeLayer(JeffModel.LAYER_LOCATION)), 0.5F);
@@ -33,7 +34,7 @@ public class JeffRenderer extends MobRenderer<JeffEntity, JeffModel<JeffEntity>>
                     poseStack.translate(0.05D, 0.55D, -0.15D);
                     poseStack.mulPose(Axis.XP.rotationDegrees(-90.0F));
                     poseStack.mulPose(Axis.YP.rotationDegrees(180.0F));
-                    Minecraft.getInstance().getItemRenderer().renderStatic(entity, stack, ItemDisplayContext.THIRD_PERSON_RIGHT_HAND, false, poseStack, buffer, entity.level(), packedLight, net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY, entity.getId());
+                    Minecraft.getInstance().getItemRenderer().renderStatic(entity, stack, ItemDisplayContext.THIRD_PERSON_RIGHT_HAND, false, poseStack, buffer, entity.level(), packedLight, OverlayTexture.NO_OVERLAY, entity.getId());
                     poseStack.popPose();
                 }
             }
