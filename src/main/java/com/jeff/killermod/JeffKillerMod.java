@@ -1,94 +1,52 @@
-package com.jeff.killermod.client;
+package com.jeff.killermod;
 
-import com.jeff.killermod.JeffKillerMod;
 import com.jeff.killermod.entity.JeffEntity;
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
-import net.minecraft.client.model.EntityModel;
-import net.minecraft.client.model.geom.ModelLayerLocation;
-import net.minecraft.client.model.geom.ModelPart;
-import net.minecraft.client.model.geom.PartPose;
-import net.minecraft.client.model.geom.builders.*;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.util.Mth;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.item.CreativeModeTabs;
+import net.minecraft.world.item.Item;
+import net.minecraftforge.common.ForgeSpawnEggItem;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.BuildCreativeModeTabContentsEvent;
+import net.minecraftforge.event.entity.EntityAttributeCreationEvent;
+import net.minecraftforge.eventbus.api.IEventBus;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
+import net.minecraftforge.registries.DeferredRegister;
+import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraftforge.registries.RegistryObject;
 
-public class JeffModel<T extends JeffEntity> extends EntityModel<T> {
-    public static final ModelLayerLocation LAYER_LOCATION = new ModelLayerLocation(new ResourceLocation(JeffKillerMod.MODID, "jeff"), "main");
+@Mod(JeffKillerMod.MODID)
+public class JeffKillerMod {
+    public static final String MODID = "jeffkillermod";
 
-    public final ModelPart body;
-    public final ModelPart head;
-    public final ModelPart right_arm;
-    public final ModelPart left_arm;
-    public final ModelPart right_leg;
-    public final ModelPart left_leg;
+    public static final DeferredRegister<EntityType<?>> ENTITIES = DeferredRegister.create(ForgeRegistries.ENTITY_TYPES, MODID);
+    public static final DeferredRegister<Item> ITEMS = DeferredRegister.create(ForgeRegistries.ITEMS, MODID);
 
-    public JeffModel(ModelPart root) {
-        this.body = root.getChild("body");
-        this.head = this.body.getChild("head");
-        this.right_arm = this.body.getChild("right_arm");
-        this.left_arm = this.body.getChild("left_arm");
-        this.right_leg = this.body.getChild("right_leg");
-        this.left_leg = this.body.getChild("left_leg");
+    public static final RegistryObject<EntityType<JeffEntity>> JEFF = ENTITIES.register("jeff",
+            () -> EntityType.Builder.of(JeffEntity::new, MobCategory.MONSTER)
+                    .sized(0.6F, 1.95F)
+                    .build("jeff"));
+
+    public static final RegistryObject<Item> JEFF_SPAWN_EGG = ITEMS.register("jeff_spawn_egg",
+            () -> new ForgeSpawnEggItem(JEFF, 0xFFFFFF, 0x8A0303, new Item.Properties()));
+
+    public JeffKillerMod() {
+        IEventBus modEventBus = FMLJavaModLoadingContext.get().getModEventBus();
+        ENTITIES.register(modEventBus);
+        ITEMS.register(modEventBus);
+        modEventBus.addListener(this::registerAttributes);
+        modEventBus.addListener(this::addCreative);
+        MinecraftForge.EVENT_BUS.register(this);
     }
 
-    public static LayerDefinition createBodyLayer() {
-        MeshDefinition meshdefinition = new MeshDefinition();
-        PartDefinition partdefinition = meshdefinition.getRoot();
-
-        PartDefinition body = partdefinition.addOrReplaceChild("body", CubeListBuilder.create()
-                .texOffs(0, 16).addBox(-4.0F, -15.0F, -1.0F, 8.0F, 13.0F, 4.0F, new CubeDeformation(0.0F)),
-                PartPose.offsetAndRotation(0.0F, 12.0F, 0.0F, 0.0F, (float) Math.PI, 0.0F));
-
-        body.addOrReplaceChild("head", CubeListBuilder.create()
-                .texOffs(0, 0).addBox(-4.0F, -8.0F, -3.0F, 8.0F, 8.0F, 8.0F, new CubeDeformation(0.0F)),
-                PartPose.offset(0.0F, -15.0F, 0.0F));
-
-        body.addOrReplaceChild("right_arm", CubeListBuilder.create()
-                .texOffs(32, 34).addBox(-1.0F, -4.0F, -1.0F, 4.0F, 13.0F, 4.0F, new CubeDeformation(0.0F)),
-                PartPose.offset(5.0F, -11.0F, 0.0F));
-
-        body.addOrReplaceChild("left_arm", CubeListBuilder.create()
-                .texOffs(16, 34).addBox(-3.0F, -4.0F, -1.0F, 4.0F, 13.0F, 4.0F, new CubeDeformation(0.0F)),
-                PartPose.offset(-5.0F, -11.0F, 0.0F));
-
-        body.addOrReplaceChild("right_leg", CubeListBuilder.create()
-                .texOffs(24, 16).addBox(-3.0F, -2.0F, -1.0F, 4.0F, 14.0F, 4.0F, new CubeDeformation(0.0F)),
-                PartPose.offset(3.0F, 0.0F, 0.0F));
-
-        body.addOrReplaceChild("left_leg", CubeListBuilder.create()
-                .texOffs(0, 33).addBox(-3.0F, -2.0F, -1.0F, 4.0F, 14.0F, 4.0F, new CubeDeformation(0.0F)),
-                PartPose.offset(-1.0F, 0.0F, 0.0F));
-
-        return LayerDefinition.create(meshdefinition, 64, 64);
+    private void registerAttributes(EntityAttributeCreationEvent event) {
+        event.put(JEFF.get(), JeffEntity.createAttributes().build());
     }
 
-    @Override
-    public void setupAnim(T entity, float limbSwing, float limbSwingAmount, float ageInTicks, float netHeadYaw, float headPitch) {
-        this.head.yRot = -netHeadYaw * ((float) Math.PI / 180F);
-        this.head.xRot = -headPitch * ((float) Math.PI / 180F);
-
-        this.right_leg.xRot = Mth.cos(limbSwing * 0.6662F) * 1.4F * limbSwingAmount;
-        this.left_leg.xRot = Mth.cos(limbSwing * 0.6662F + (float) Math.PI) * 1.4F * limbSwingAmount;
-        this.right_arm.xRot = Mth.cos(limbSwing * 0.6662F + (float) Math.PI) * 1.4F * limbSwingAmount;
-        this.left_arm.xRot = Mth.cos(limbSwing * 0.6662F) * 1.4F * limbSwingAmount;
-
-        float shake = entity.getAgitationLevel() * 0.04F;
-        if (shake > 0.0F) {
-            this.head.zRot = Mth.sin(ageInTicks * 2.5F) * shake;
-            this.head.xRot += Mth.cos(ageInTicks * 3.1F) * shake * 0.5F;
-            this.body.zRot = Mth.cos(ageInTicks * 2.2F) * (shake * 0.4F);
-        } else {
-            this.head.zRot = 0.0F;
-            this.body.zRot = 0.0F;
+    private void addCreative(BuildCreativeModeTabContentsEvent event) {
+        if (event.getTabKey() == CreativeModeTabs.SPAWN_EGGS) {
+            event.accept(JEFF_SPAWN_EGG);
         }
-
-        if (entity.isAttackingMode()) {
-            this.right_arm.xRot = 1.6F + Mth.sin(ageInTicks * 0.5F) * 0.1F;
-        }
-    }
-
-    @Override
-    public void renderToBuffer(PoseStack poseStack, VertexConsumer vertexConsumer, int packedLight, int packedOverlay, float red, float green, float blue, float alpha) {
-        body.render(poseStack, vertexConsumer, packedLight, packedOverlay, red, green, blue, alpha);
     }
 }
